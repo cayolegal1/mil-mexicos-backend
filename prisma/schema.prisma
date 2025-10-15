@@ -1,0 +1,292 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User model
+model User {
+  id                Int       @id @default(autoincrement())
+  email             String    @unique
+  name              String
+  password          String?
+  avatar            String?
+  bio               String?
+  location          String?
+  isPro             Boolean   @default(false)
+  subscriptionTier  String    @default("free") // free, tier1, tier2
+  subscriptionEndsAt DateTime?
+  totalXp           Int       @default(0)
+  level             Int       @default(1)
+  totalDistance     Float     @default(0)
+  totalCheckins     Int       @default(0)
+  totalChallenges   Int       @default(0)
+  isActive          Boolean   @default(true)
+  isVerified        Boolean   @default(false)
+  isPublic          Boolean   @default(true)
+  lastLoginAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  // OAuth fields
+  googleId          String?   @unique
+  facebookId        String?   @unique
+  tiktokId          String?   @unique
+
+  // Relations
+  createdChallenges     Challenge[]     @relation("ChallengeCreator")
+  checkins              Checkin[]
+  comments              Comment[]
+  likes                 Like[]
+  followers             Follow[]        @relation("UserFollowers")
+  following             Follow[]        @relation("UserFollowing")
+  userBadges            UserBadge[]
+  userTransportStats    UserTransportStat[]
+  notifications         Notification[]
+  leaderboardEntries    LeaderboardEntry[]
+
+  @@map("users")
+}
+
+// Challenge model
+model Challenge {
+  id                Int       @id @default(autoincrement())
+  title             String
+  description       String
+  image             String?
+  difficulty        String    @default("easy")
+  category          String
+  subcategory       String?
+  participantsCount Int       @default(0)
+  completionCount   Int       @default(0)
+  xpReward          Int       @default(0)
+  isActive          Boolean   @default(true)
+  isPro             Boolean   @default(false)
+  access            String    @default("public") // public, tier1, tier2
+  isGeolocated      Boolean   @default(true)
+  validationRadius  Float?    // in meters
+  createdById       Int
+  locationId        Int?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  // Relations
+  createdBy User      @relation("ChallengeCreator", fields: [createdById], references: [id])
+  location  Location? @relation(fields: [locationId], references: [id])
+  checkins  Checkin[]
+  badges    Badge[]
+
+  @@map("challenges")
+}
+
+// Location model
+model Location {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?
+  image       String?
+  latitude    Decimal @db.Decimal(10, 8)
+  longitude   Decimal @db.Decimal(11, 8)
+  address     String?
+  city        String?
+  state       String?
+  country     String   @default("Mexico")
+  category    String?
+  subcategory String?
+  rating      Decimal? @db.Decimal(3, 2)
+  reviewCount Int      @default(0)
+  isActive    Boolean  @default(true)
+  isPro       Boolean  @default(false)
+  isMagicalTown Boolean @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  challenges Challenge[]
+  checkins   Checkin[]
+
+  @@unique([name, city])
+  @@map("locations")
+}
+
+// Checkin model
+model Checkin {
+  id            Int       @id @default(autoincrement())
+  comment       String?
+  image         String?
+  latitude      Decimal? @db.Decimal(10, 8)
+  longitude     Decimal? @db.Decimal(11, 8)
+  transportMode String?
+  distance      Float?    // distance traveled to this location
+  xpEarned      Int       @default(0)
+  isVerified    Boolean   @default(false)
+  verifiedAt    DateTime?
+  isPublic      Boolean   @default(true)
+  userId        Int
+  challengeId   Int
+  locationId    Int?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  user      User       @relation(fields: [userId], references: [id])
+  challenge Challenge  @relation(fields: [challengeId], references: [id])
+  location  Location?  @relation(fields: [locationId], references: [id])
+  comments  Comment[]
+  likes     Like[]
+
+  @@map("checkins")
+}
+
+// Badge model
+model Badge {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String
+  image       String
+  category    String   // transport, challenge, milestone, etc.
+  criteria    String   // JSON string with criteria
+  xpReward    Int      @default(0)
+  isActive    Boolean  @default(true)
+  challengeId Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  challenge   Challenge?   @relation(fields: [challengeId], references: [id])
+  userBadges  UserBadge[]
+
+  @@map("badges")
+}
+
+// UserBadge model (many-to-many relationship)
+model UserBadge {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  badgeId   Int
+  earnedAt  DateTime @default(now())
+
+  // Relations
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, badgeId])
+  @@map("user_badges")
+}
+
+// Follow model (many-to-many relationship for user following)
+model Follow {
+  id          Int      @id @default(autoincrement())
+  followerId  Int
+  followingId Int
+  createdAt   DateTime @default(now())
+
+  // Relations
+  follower  User @relation("UserFollowers", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("UserFollowing", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@map("follows")
+}
+
+// Comment model
+model Comment {
+  id        Int      @id @default(autoincrement())
+  content   String
+  userId    Int
+  checkinId Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checkin Checkin @relation(fields: [checkinId], references: [id], onDelete: Cascade)
+
+  @@map("comments")
+}
+
+// Like model
+model Like {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  checkinId Int
+  createdAt DateTime @default(now())
+
+  // Relations
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checkin Checkin @relation(fields: [checkinId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, checkinId])
+  @@map("likes")
+}
+
+// UserTransportStat model
+model UserTransportStat {
+  id        Int     @id @default(autoincrement())
+  userId    Int
+  transport String  // bike, motorcycle, foot, car, etc.
+  distance  Float   @default(0)
+  count     Int     @default(0)
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, transport])
+  @@map("user_transport_stats")
+}
+
+// Notification model
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  type      String   // challenge_completed, badge_earned, new_follower, etc.
+  title     String
+  message   String
+  data      String?  // JSON string with additional data
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+// LeaderboardEntry model
+model LeaderboardEntry {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  type      String   // global, national, local
+  category  String   // challenges, checkins, distance
+  score     Int
+  rank      Int
+  period    String   // daily, weekly, monthly, all_time
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type, category, period])
+  @@map("leaderboard_entries")
+}
+
+// Admin model
+model Admin {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  name      String
+  password  String
+  role      String   @default("admin") // admin, super_admin
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("admins")
+}

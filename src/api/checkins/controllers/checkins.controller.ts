@@ -1,0 +1,188 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  UseGuards,
+  Query,
+  ParseIntPipe,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+  ApiCookieAuth,
+  ApiQuery,
+} from '@nestjs/swagger';
+import { CheckinsService } from '../services/checkins.service';
+import { CreateCheckinDto } from '../dto/create-checkin.dto';
+import { UpdateCheckinDto } from '../dto/update-checkin.dto';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { CurrentUser } from '../../auth/decorators/current-user.decorator';
+import type { User } from '@prisma/client';
+
+@ApiTags('Checkins')
+@Controller('checkins')
+export class CheckinsController {
+  constructor(private readonly checkinsService: CheckinsService) {}
+
+  @Post()
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiCookieAuth()
+  @ApiOperation({ summary: 'Create a new checkin' })
+  @ApiResponse({
+    status: 201,
+    description: 'Checkin created successfully',
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 400, description: 'Bad request' })
+  create(
+    @Body() createCheckinDto: CreateCheckinDto,
+    @CurrentUser() user: User,
+  ) {
+    return this.checkinsService.create(createCheckinDto, user.id);
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'Get all checkins' })
+  @ApiQuery({
+    name: 'page',
+    required: false,
+    type: Number,
+    description: 'Page number',
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    description: 'Items per page',
+  })
+  @ApiQuery({
+    name: 'userId',
+    required: false,
+    type: Number,
+    description: 'Filter by user ID',
+  })
+  @ApiQuery({
+    name: 'challengeId',
+    required: false,
+    type: Number,
+    description: 'Filter by challenge ID',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Checkins retrieved successfully',
+  })
+  findAll(
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+    @Query('userId') userId?: number,
+    @Query('challengeId') challengeId?: number,
+  ) {
+    return this.checkinsService.findAll(page, limit, userId, challengeId);
+  }
+
+  @Get('user/:userId')
+  @ApiOperation({ summary: 'Get checkins by user ID' })
+  @ApiQuery({
+    name: 'page',
+    required: false,
+    type: Number,
+    description: 'Page number',
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    description: 'Items per page',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'User checkins retrieved successfully',
+  })
+  getUserCheckins(
+    @Param('userId', ParseIntPipe) userId: number,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+  ) {
+    return this.checkinsService.getUserCheckins(userId, page, limit);
+  }
+
+  @Get('challenge/:challengeId')
+  @ApiOperation({ summary: 'Get checkins by challenge ID' })
+  @ApiQuery({
+    name: 'page',
+    required: false,
+    type: Number,
+    description: 'Page number',
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    description: 'Items per page',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Challenge checkins retrieved successfully',
+  })
+  getChallengeCheckins(
+    @Param('challengeId', ParseIntPipe) challengeId: number,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+  ) {
+    return this.checkinsService.getChallengeCheckins(challengeId, page, limit);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Get a checkin by ID' })
+  @ApiResponse({
+    status: 200,
+    description: 'Checkin retrieved successfully',
+  })
+  @ApiResponse({ status: 404, description: 'Checkin not found' })
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.checkinsService.findOne(id);
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiCookieAuth()
+  @ApiOperation({ summary: 'Update a checkin' })
+  @ApiResponse({
+    status: 200,
+    description: 'Checkin updated successfully',
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
+  @ApiResponse({ status: 404, description: 'Checkin not found' })
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateCheckinDto: UpdateCheckinDto,
+    @CurrentUser() user: User,
+  ) {
+    return this.checkinsService.update(id, updateCheckinDto, user.id);
+  }
+
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiCookieAuth()
+  @ApiOperation({ summary: 'Delete a checkin' })
+  @ApiResponse({
+    status: 200,
+    description: 'Checkin deleted successfully',
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
+  @ApiResponse({ status: 404, description: 'Checkin not found' })
+  remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
+    return this.checkinsService.remove(id, user.id);
+  }
+}

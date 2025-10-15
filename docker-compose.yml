@@ -1,0 +1,30 @@
+services:
+  db:
+    image: postgres:15
+    container_name: mil_mexicos_postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=mil_mexicos
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=admin123
+    volumes:
+      - "mil_mexicos_postgres:/var/lib/postgresql/data"
+    ports:
+      - "5432:5432"
+    networks:
+      - default
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d mil_mexicos"]
+      retries: 3
+      timeout: 5s
+      interval: 10s
+      start_period: 30s
+
+
+networks:
+  default:
+    driver: bridge
+
+volumes:
+  mil_mexicos_postgres:
+    driver: local
