@@ -20,6 +20,7 @@ import {
 import { NotificationsService } from '../services/notifications.service';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
+import { PaginatedResponseDto } from '../../../core/dto/paginated-response.dto';
 import type { User } from '@prisma/client';
 
 @ApiTags('Notifications')
@@ -53,6 +54,7 @@ export class NotificationsController {
   @ApiResponse({
     status: 200,
     description: 'Notifications retrieved successfully',
+    type: PaginatedResponseDto,
   })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   getUserNotifications(
@@ -63,8 +65,7 @@ export class NotificationsController {
   ) {
     return this.notificationsService.getUserNotifications(
       user.id,
-      page,
-      limit,
+      { page, limit },
       unreadOnly,
     );
   }

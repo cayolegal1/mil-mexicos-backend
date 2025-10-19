@@ -7,6 +7,11 @@ import { PrismaService } from '../../../core/database/prisma.service';
 import { CreateChallengeDto } from '../dto/create-challenge.dto';
 import { UpdateChallengeDto } from '../dto/update-challenge.dto';
 import { Challenge, Prisma } from '@prisma/client';
+import { PaginatedResponseDto } from '../../../core/dto/paginated-response.dto';
+import {
+  PaginationUtil,
+  PaginationOptions,
+} from '../../../core/utils/pagination.util';
 
 @Injectable()
 export class ChallengesService {
@@ -38,14 +43,11 @@ export class ChallengesService {
   }
 
   async findAll(
-    page: number = 1,
-    limit: number = 10,
+    options: PaginationOptions = {},
     category?: string,
     isGeolocated?: boolean,
     subscriptionTier: string = 'free',
-  ): Promise<{ challenges: Challenge[]; total: number; totalPages: number }> {
-    const skip = (page - 1) * limit;
-
+  ): Promise<PaginatedResponseDto<Challenge>> {
     const where: Prisma.ChallengeWhereInput = {
       isActive: true,
       OR: [
@@ -67,39 +69,50 @@ export class ChallengesService {
       where.isGeolocated = isGeolocated;
     }
 
-    const [challenges, total] = await Promise.all([
-      this.prisma.challenge.findMany({
-        where,
-        skip,
-        take: limit,
-        include: {
-          createdBy: {
-            select: {
-              id: true,
-              name: true,
-              avatar: true,
+    return PaginationUtil.paginate(
+      async (skip: number, take: number) => {
+        return this.prisma.challenge.findMany({
+          where,
+          skip,
+          take,
+          include: {
+            createdBy: {
+              select: {
+                id: true,
+                name: true,
+                avatar: true,
+              },
+            },
+            location: {
+              include: {
+                destinationImages: {
+                  where: { isActive: true },
+                  orderBy: { order: 'asc' },
+                  take: 1,
+                },
+              },
+            },
+            badges: true,
+            destinations: {
+              orderBy: { order: 'asc' },
+            },
+            _count: {
+              select: {
+                checkins: true,
+                topExplorers: true,
+              },
             },
           },
-          location: true,
-          badges: true,
-          _count: {
-            select: {
-              checkins: true,
-            },
+          orderBy: {
+            createdAt: 'desc',
           },
-        },
-        orderBy: {
-          createdAt: 'desc',
-        },
-      }),
-      this.prisma.challenge.count({ where }),
-    ]);
-
-    return {
-      challenges,
-      total,
-      totalPages: Math.ceil(total / limit),
-    };
+        });
+      },
+      async () => {
+        return this.prisma.challenge.count({ where });
+      },
+      options,
+    );
   }
 
   async findOne(id: number): Promise<Challenge> {
@@ -113,8 +126,39 @@ export class ChallengesService {
             avatar: true,
           },
         },
-        location: true,
+        location: {
+          include: {
+            destinationImages: {
+              where: { isActive: true },
+              orderBy: { order: 'asc' },
+            },
+          },
+        },
         badges: true,
+        challengeRules: {
+          orderBy: { order: 'asc' },
+        },
+        proTips: {
+          orderBy: { order: 'asc' },
+        },
+        destinations: {
+          orderBy: { order: 'asc' },
+        },
+        topExplorers: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                avatar: true,
+                level: true,
+                totalXp: true,
+              },
+            },
+          },
+          orderBy: { rank: 'asc' },
+          take: 10,
+        },
         checkins: {
           include: {
             user: {

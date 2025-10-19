@@ -9,19 +9,26 @@ import { CreateCheckinDto } from '../dto/create-checkin.dto';
 import { UpdateCheckinDto } from '../dto/update-checkin.dto';
 import { Checkin, Prisma } from '@prisma/client';
 import { NotificationsService } from '../../notifications/services/notifications.service';
+import { BadgeTriggersService } from '../../badges/services/badge-triggers.service';
+import { PaginatedResponseDto } from '../../../core/dto/paginated-response.dto';
+import {
+  PaginationUtil,
+  PaginationOptions,
+} from '../../../core/utils/pagination.util';
 
 @Injectable()
 export class CheckinsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notificationsService: NotificationsService,
+    private readonly badgeTriggersService: BadgeTriggersService,
   ) {}
 
   async create(
     createCheckinDto: CreateCheckinDto,
     userId: number,
   ): Promise<Checkin> {
-    const { challengeId, latitude, longitude, transportMode, comment, image } =
+    const { challengeId, latitude, longitude, transportMode, notes, image } =
       createCheckinDto;
 
     // Get challenge details
@@ -85,7 +92,7 @@ export class CheckinsService {
         latitude,
         longitude,
         transportMode,
-        comment,
+        notes,
         image,
         xpEarned: challenge.xpReward,
         isVerified,
@@ -108,7 +115,9 @@ export class CheckinsService {
     if (isVerified) {
       await this.updateUserStats(userId, challenge.xpReward, transportMode);
       await this.updateChallengeStats(challengeId);
-      await this.checkAndAwardBadges(userId, challengeId);
+
+      // Check and assign badges automatically
+      await this.badgeTriggersService.checkAndAssignBadges(userId);
 
       // Send notification
       await this.notificationsService.notifyChallengeCompleted(
@@ -122,13 +131,10 @@ export class CheckinsService {
   }
 
   async findAll(
-    page: number = 1,
-    limit: number = 10,
+    options: PaginationOptions = {},
     userId?: number,
     challengeId?: number,
-  ): Promise<{ checkins: Checkin[]; total: number; totalPages: number }> {
-    const skip = (page - 1) * limit;
-
+  ): Promise<PaginatedResponseDto<Checkin>> {
     const where: Prisma.CheckinWhereInput = {
       isPublic: true,
     };
@@ -141,40 +147,39 @@ export class CheckinsService {
       where.challengeId = challengeId;
     }
 
-    const [checkins, total] = await Promise.all([
-      this.prisma.checkin.findMany({
-        where,
-        skip,
-        take: limit,
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              avatar: true,
+    return PaginationUtil.paginate(
+      async (skip: number, take: number) => {
+        return this.prisma.checkin.findMany({
+          where,
+          skip,
+          take,
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                avatar: true,
+              },
+            },
+            challenge: true,
+            location: true,
+            _count: {
+              select: {
+                comments: true,
+                likes: true,
+              },
             },
           },
-          challenge: true,
-          location: true,
-          _count: {
-            select: {
-              comments: true,
-              likes: true,
-            },
+          orderBy: {
+            createdAt: 'desc',
           },
-        },
-        orderBy: {
-          createdAt: 'desc',
-        },
-      }),
-      this.prisma.checkin.count({ where }),
-    ]);
-
-    return {
-      checkins,
-      total,
-      totalPages: Math.ceil(total / limit),
-    };
+        });
+      },
+      async () => {
+        return this.prisma.checkin.count({ where });
+      },
+      options,
+    );
   }
 
   async findOne(id: number): Promise<Checkin> {
@@ -270,7 +275,7 @@ export class CheckinsService {
   }
 
   async getUserCheckins(userId: number, page: number = 1, limit: number = 10) {
-    return this.findAll(page, limit, userId);
+    return this.findAll({ page, limit }, userId);
   }
 
   async getChallengeCheckins(
@@ -278,7 +283,7 @@ export class CheckinsService {
     page: number = 1,
     limit: number = 10,
   ) {
-    return this.findAll(page, limit, undefined, challengeId);
+    return this.findAll({ page, limit }, undefined, challengeId);
   }
 
   private calculateDistance(
@@ -422,5 +427,45 @@ export class CheckinsService {
         }
       }
     }
+  }
+
+  async verifyCheckin(id: number, isVerified: boolean, adminId: number) {
+    // Verify that the user is an admin (you might want to add admin role check)
+    const checkin = await this.prisma.checkin.findUnique({
+      where: { id },
+      include: {
+        user: true,
+        challenge: true,
+      },
+    });
+
+    if (!checkin) {
+      throw new NotFoundException('Checkin not found');
+    }
+
+    const updatedCheckin = await this.prisma.checkin.update({
+      where: { id },
+      data: {
+        isVerified,
+        verifiedAt: isVerified ? new Date() : null,
+      },
+      include: {
+        user: true,
+        challenge: true,
+        location: true,
+      },
+    });
+
+    // Create notification for the user
+    if (isVerified) {
+      await this.notificationsService.createNotification(
+        checkin.userId,
+        'checkin_verified',
+        'Check-in Verified',
+        `Your check-in for "${checkin.challenge.title}" has been verified!`,
+      );
+    }
+
+    return updatedCheckin;
   }
 }

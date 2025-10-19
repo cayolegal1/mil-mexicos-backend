@@ -100,4 +100,58 @@ export class CreateChallengeDto {
   @IsOptional()
   @IsNumber()
   locationId?: number;
+
+  @ApiProperty({
+    description: 'Total distance in kilometers',
+    example: 220.5,
+    required: false,
+  })
+  @IsOptional()
+  @IsNumber()
+  totalDistance?: number;
+
+  @ApiProperty({
+    description: 'Minimum cost in USD',
+    example: 500,
+    required: false,
+  })
+  @IsOptional()
+  @IsNumber()
+  minCost?: number;
+
+  @ApiProperty({
+    description: 'Maximum cost in USD',
+    example: 2000,
+    required: false,
+  })
+  @IsOptional()
+  @IsNumber()
+  maxCost?: number;
+
+  @ApiProperty({
+    description: 'Best season to do the challenge',
+    example: 'Primavera',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  bestSeason?: string;
+
+  @ApiProperty({
+    description: 'Estimated duration in days',
+    example: 7,
+    required: false,
+  })
+  @IsOptional()
+  @IsNumber()
+  estimatedDuration?: number;
+
+  @ApiProperty({
+    description: 'Challenge video URL',
+    example: 'https://example.com/video.mp4',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  videoUrl?: string;
 }

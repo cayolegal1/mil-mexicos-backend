@@ -23,6 +23,7 @@ import { AuthResponseDto } from '../dto/auth-response.dto';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 import { CurrentUser } from '../decorators/current-user.decorator';
 import type { User } from '@prisma/client';
+import { AuthGuard } from '@nestjs/passport';
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -142,5 +143,62 @@ export class AuthController {
   private clearAuthCookies(res: Response): void {
     res.clearCookie('access_token');
     res.clearCookie('refresh_token');
+  }
+
+  // OAuth endpoints
+  @Get('google')
+  @UseGuards(AuthGuard('google'))
+  @ApiOperation({ summary: 'Google OAuth login' })
+  @ApiResponse({ status: 302, description: 'Redirect to Google OAuth' })
+  async googleAuth() {
+    // This endpoint initiates Google OAuth flow
+  }
+
+  @Get('google/callback')
+  @UseGuards(AuthGuard('google'))
+  @ApiOperation({ summary: 'Google OAuth callback' })
+  @ApiResponse({ status: 200, description: 'Google OAuth successful' })
+  async googleAuthCallback(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const user = req.user as any;
+    const result = await this.authService.login({
+      googleId: user.googleId,
+    });
+    this.setAuthCookies(res, result.accessToken, result.refreshToken);
+
+    // Redirect to frontend
+    const frontendUrl =
+      this.configService.get<string>('FRONTEND_URL') || 'http://localhost:5173';
+    res.redirect(`${frontendUrl}/app/dashboard`);
+  }
+
+  @Get('facebook')
+  @UseGuards(AuthGuard('facebook'))
+  @ApiOperation({ summary: 'Facebook OAuth login' })
+  @ApiResponse({ status: 302, description: 'Redirect to Facebook OAuth' })
+  async facebookAuth() {
+    // This endpoint initiates Facebook OAuth flow
+  }
+
+  @Get('facebook/callback')
+  @UseGuards(AuthGuard('facebook'))
+  @ApiOperation({ summary: 'Facebook OAuth callback' })
+  @ApiResponse({ status: 200, description: 'Facebook OAuth successful' })
+  async facebookAuthCallback(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const user = req.user as any;
+    const result = await this.authService.login({
+      facebookId: user.facebookId,
+    });
+    this.setAuthCookies(res, result.accessToken, result.refreshToken);
+
+    // Redirect to frontend
+    const frontendUrl =
+      this.configService.get<string>('FRONTEND_URL') || 'http://localhost:5173';
+    res.redirect(`${frontendUrl}/app/dashboard`);
   }
 }

@@ -63,13 +63,13 @@ export class CreateCheckinDto {
   transportMode?: string;
 
   @ApiProperty({
-    description: 'Checkin comment',
+    description: 'Checkin notes',
     example: 'Amazing place!',
     required: false,
   })
   @IsOptional()
   @IsString()
-  comment?: string;
+  notes?: string;
 
   @ApiProperty({
     description: 'Checkin image URL',

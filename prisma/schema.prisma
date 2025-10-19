@@ -30,7 +30,9 @@ model User {
   isActive          Boolean   @default(true)
   isVerified        Boolean   @default(false)
   isPublic          Boolean   @default(true)
+  isAdmin           Boolean   @default(false)
   lastLoginAt       DateTime?
+  stripeCustomerId  String?   @unique
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -50,6 +52,9 @@ model User {
   userTransportStats    UserTransportStat[]
   notifications         Notification[]
   leaderboardEntries    LeaderboardEntry[]
+  subscriptions         Subscription[]
+  adminActions          AdminAction[]
+  topExplorerEntries    ChallengeTopExplorer[]
 
   @@map("users")
 }
@@ -60,6 +65,7 @@ model Challenge {
   title             String
   description       String
   image             String?
+  videoUrl          String?   // Video principal del challenge
   difficulty        String    @default("easy")
   category          String
   subcategory       String?
@@ -68,48 +74,72 @@ model Challenge {
   xpReward          Int       @default(0)
   isActive          Boolean   @default(true)
   isPro             Boolean   @default(false)
+  isFeatured        Boolean   @default(false)
   access            String    @default("public") // public, tier1, tier2
   isGeolocated      Boolean   @default(true)
   validationRadius  Float?    // in meters
   createdById       Int
   locationId        Int?
+  
+  // Normalized fields
+  totalDistance     Float?    // in kilometers
+  minCost           Float?    // in USD
+  maxCost           Float?    // in USD
+  bestSeason        String?   // Best season to do the challenge
+  estimatedDuration Int?     // in days
+  
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
   // Relations
-  createdBy User      @relation("ChallengeCreator", fields: [createdById], references: [id])
-  location  Location? @relation(fields: [locationId], references: [id])
-  checkins  Checkin[]
-  badges    Badge[]
+  createdBy         User      @relation("ChallengeCreator", fields: [createdById], references: [id])
+  location          Location? @relation(fields: [locationId], references: [id])
+  checkins          Checkin[]
+  badges            Badge[]
+  challengeRules    ChallengeRule[]
+  proTips           ProTip[]
+  destinations      ChallengeDestination[]
+  topExplorers      ChallengeTopExplorer[]
 
   @@map("challenges")
 }
 
 // Location model
 model Location {
-  id          Int      @id @default(autoincrement())
-  name        String
-  description String?
-  image       String?
-  latitude    Decimal @db.Decimal(10, 8)
-  longitude   Decimal @db.Decimal(11, 8)
-  address     String?
-  city        String?
-  state       String?
-  country     String   @default("Mexico")
-  category    String?
-  subcategory String?
-  rating      Decimal? @db.Decimal(3, 2)
-  reviewCount Int      @default(0)
-  isActive    Boolean  @default(true)
-  isPro       Boolean  @default(false)
-  isMagicalTown Boolean @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id              Int      @id @default(autoincrement())
+  name            String
+  description     String?
+  image           String?
+  videoUrl        String?  // Video del lugar
+  latitude        Decimal @db.Decimal(10, 8)
+  longitude       Decimal @db.Decimal(11, 8)
+  address         String?
+  city            String?
+  state           String?
+  country         String   @default("Mexico")
+  category        String?
+  subcategory     String?
+  rating          Decimal? @db.Decimal(3, 2)
+  reviewCount     Int      @default(0)
+  validationRadius Float?  // in meters, configurable per location
+  isActive        Boolean  @default(true)
+  isPro           Boolean  @default(false)
+  isMagicalTown   Boolean  @default(false)
+  
+  // Additional details for destinations
+  fee             Float?   // Costo de entrada en USD
+  openingHours   String?  // Horario de apertura
+  depth          Float?   // Profundidad en metros
+  visitorTips    String?  // JSON array de consejos
+  comboTickets   String?  // JSON array de tickets combinados
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   // Relations
   challenges Challenge[]
   checkins   Checkin[]
+  destinationImages LocationImage[]
 
   @@unique([name, city])
   @@map("locations")
@@ -118,7 +148,7 @@ model Location {
 // Checkin model
 model Checkin {
   id            Int       @id @default(autoincrement())
-  comment       String?
+  notes         String?   // renamed from comment for consistency
   image         String?
   latitude      Decimal? @db.Decimal(10, 8)
   longitude     Decimal? @db.Decimal(11, 8)
@@ -150,6 +180,7 @@ model Badge {
   name        String
   description String
   image       String
+  icon        String?  // emoji or icon identifier
   category    String   // transport, challenge, milestone, etc.
   criteria    String   // JSON string with criteria
   xpReward    Int      @default(0)
@@ -169,14 +200,31 @@ model Badge {
 model UserBadge {
   id        Int      @id @default(autoincrement())
   userId    Int
-  badgeId   Int
+  badgeId   Int?     // Legacy badge ID
+  badgeRankId Int?   // BadgeRank ID
+  challengeBadgeRankId Int? // ChallengeBadgeRank ID
+  vehicleBadgeId Int? // VehicleBadge ID
+  stateBadgeId Int?   // StateBadge ID
+  achievementBadgeId Int? // AchievementBadge ID
+  level     Int      @default(1) // Level for vehicle/state badges
+  progress  Int      @default(0) // Progress towards next level
   earnedAt  DateTime @default(now())
 
   // Relations
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+  badge Badge? @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+  badgeRank BadgeRank? @relation(fields: [badgeRankId], references: [id], onDelete: Cascade)
+  challengeBadgeRank ChallengeBadgeRank? @relation(fields: [challengeBadgeRankId], references: [id], onDelete: Cascade)
+  vehicleBadge VehicleBadge? @relation(fields: [vehicleBadgeId], references: [id], onDelete: Cascade)
+  stateBadge StateBadge? @relation(fields: [stateBadgeId], references: [id], onDelete: Cascade)
+  achievementBadge AchievementBadge? @relation(fields: [achievementBadgeId], references: [id], onDelete: Cascade)
 
   @@unique([userId, badgeId])
+  @@unique([userId, badgeRankId])
+  @@unique([userId, challengeBadgeRankId])
+  @@unique([userId, vehicleBadgeId, level])
+  @@unique([userId, stateBadgeId, level])
+  @@unique([userId, achievementBadgeId])
   @@map("user_badges")
 }
 
@@ -277,16 +325,223 @@ model LeaderboardEntry {
   @@map("leaderboard_entries")
 }
 
-// Admin model
-model Admin {
-  id        Int      @id @default(autoincrement())
-  email     String   @unique
-  name      String
-  password  String
-  role      String   @default("admin") // admin, super_admin
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+// Subscription model
+model Subscription {
+  id                  Int      @id @default(autoincrement())
+  userId              Int
+  stripeSubscriptionId String  @unique
+  stripeCustomerId    String
+  tier                String   // free, tier1, tier2
+  billingCycle        String   // monthly, yearly
+  status              String   // active, canceled, past_due, etc.
+  currentPeriodStart  DateTime
+  currentPeriodEnd    DateTime
+  trialStart          DateTime?
+  trialEnd            DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
-  @@map("admins")
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
+}
+
+// Payment model
+model Payment {
+  id            Int      @id @default(autoincrement())
+  stripeInvoiceId String @unique
+  amount        Int      // in cents
+  currency      String   @default("usd")
+  status        String   // succeeded, failed, pending
+  paidAt        DateTime?
+  createdAt     DateTime @default(now())
+
+  @@map("payments")
+}
+
+// AdminAction model
+model AdminAction {
+  id         Int      @id @default(autoincrement())
+  adminId    Int
+  action     String   // approve_photo, reject_photo, block_user, etc.
+  targetType String   // checkin, user, challenge, etc.
+  targetId   Int
+  details    String?  // JSON string with additional details
+  createdAt  DateTime @default(now())
+
+  // Relations
+  admin User @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@map("admin_actions")
+}
+
+// ChallengeRule model (normalized rules for challenges)
+model ChallengeRule {
+  id          Int      @id @default(autoincrement())
+  challengeId Int
+  rule        String   // The actual rule text
+  order       Int      // Order of the rule
+  createdAt   DateTime @default(now())
+
+  // Relations
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@map("challenge_rules")
+}
+
+// ProTip model (normalized pro tips for challenges)
+model ProTip {
+  id          Int      @id @default(autoincrement())
+  challengeId Int
+  tip         String   // The actual tip text
+  order       Int      // Order of the tip
+  createdAt   DateTime @default(now())
+
+  // Relations
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@map("pro_tips")
+}
+
+// ChallengeDestination model (normalized destinations for challenges)
+model ChallengeDestination {
+  id            Int      @id @default(autoincrement())
+  challengeId    Int
+  name          String   // Destination name
+  description   String?  // Optional description
+  imageUrl      String?  // Image URL for the destination
+  estimatedCost Float?   // Estimated cost in USD
+  order         Int      // Order of the destination
+  createdAt     DateTime @default(now())
+
+  // Relations
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@map("challenge_destinations")
+}
+
+// ChallengeTopExplorer model (real top explorers for challenges)
+model ChallengeTopExplorer {
+  id          Int      @id @default(autoincrement())
+  challengeId Int
+  userId      Int
+  rank        Int      // 1, 2, 3, etc.
+  completionTime Int?  // Time taken to complete in days
+  completedAt DateTime? // When they completed it
+  createdAt   DateTime @default(now())
+
+  // Relations
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([challengeId, userId])
+  @@map("challenge_top_explorers")
+}
+
+// LocationImage model (fotos de destinos)
+model LocationImage {
+  id         Int      @id @default(autoincrement())
+  locationId Int
+  imageUrl   String
+  caption    String?
+  order      Int      @default(0)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  // Relations
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@map("location_images")
+}
+
+// BadgeRank model (rangos por ubicaciones visitadas)
+model BadgeRank {
+  id            Int      @id @default(autoincrement())
+  name          String   // "First Steps", "Apprentice", etc.
+  minLocations  Int      // 0, 50, 100, etc.
+  maxLocations  Int      // 49, 99, 149, etc.
+  tier          Int      // 1, 2, 3, etc.
+  description   String
+  icon          String   // emoji
+  color         String   // hex color
+  xpReward      Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  // Relations
+  userBadges UserBadge[]
+
+  @@map("badge_ranks")
+}
+
+// ChallengeBadgeRank model (rangos por challenges completados)
+model ChallengeBadgeRank {
+  id            Int      @id @default(autoincrement())
+  name          String   // "Clay", "Obsidian", etc.
+  minChallenges Int      // 0, 3, 6, etc.
+  maxChallenges Int      // 2, 5, 8, etc.
+  tier          Int      // 1, 2, 3, etc.
+  description   String
+  icon          String   // emoji
+  color         String   // hex color
+  xpReward      Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  // Relations
+  userBadges UserBadge[]
+
+  @@map("challenge_badge_ranks")
+}
+
+// VehicleBadge model (badges por tipo de vehículo)
+model VehicleBadge {
+  id            Int      @id @default(autoincrement())
+  vehicleType   String   // "Car", "Airplane", etc.
+  icon          String   // emoji
+  description   String
+  pointsPerUse  Int      @default(1)
+  maxLevel      Int      @default(100)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  // Relations
+  userBadges UserBadge[]
+
+  @@map("vehicle_badges")
+}
+
+// StateBadge model (badges por estado)
+model StateBadge {
+  id            Int      @id @default(autoincrement())
+  stateName     String   // "Aguascalientes", "Baja California", etc.
+  abbreviation  String   // "Ags.", "B.C.", etc.
+  icon          String   // emoji
+  description   String
+  maxLevel      Int      @default(100)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  // Relations
+  userBadges UserBadge[]
+
+  @@map("state_badges")
+}
+
+// AchievementBadge model (badges especiales)
+model AchievementBadge {
+  id            Int      @id @default(autoincrement())
+  name          String   // "Cenote Master", "Gastronomy Expert", etc.
+  description   String
+  icon          String   // emoji
+  requirement   String   // "complete_cenotes", "food_variety", etc.
+  xpReward      Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  // Relations
+  userBadges UserBadge[]
+
+  @@map("achievement_badges")
 }

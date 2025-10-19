@@ -3,6 +3,11 @@ import { PrismaService } from '../../../core/database/prisma.service';
 import { CreateBadgeDto } from '../dto/create-badge.dto';
 import { UpdateBadgeDto } from '../dto/update-badge.dto';
 import { Badge, Prisma } from '@prisma/client';
+import { PaginatedResponseDto } from '../../../core/dto/paginated-response.dto';
+import {
+  PaginationUtil,
+  PaginationOptions,
+} from '../../../core/utils/pagination.util';
 
 @Injectable()
 export class BadgesService {
@@ -20,12 +25,9 @@ export class BadgesService {
   }
 
   async findAll(
-    page: number = 1,
-    limit: number = 10,
+    options: PaginationOptions = {},
     category?: string,
-  ): Promise<{ badges: Badge[]; total: number; totalPages: number }> {
-    const skip = (page - 1) * limit;
-
+  ): Promise<PaginatedResponseDto<Badge>> {
     const where: Prisma.BadgeWhereInput = {
       isActive: true,
     };
@@ -34,31 +36,30 @@ export class BadgesService {
       where.category = category;
     }
 
-    const [badges, total] = await Promise.all([
-      this.prisma.badge.findMany({
-        where,
-        skip,
-        take: limit,
-        include: {
-          challenge: true,
-          _count: {
-            select: {
-              userBadges: true,
+    return PaginationUtil.paginate(
+      async (skip: number, take: number) => {
+        return this.prisma.badge.findMany({
+          where,
+          skip,
+          take,
+          include: {
+            challenge: true,
+            _count: {
+              select: {
+                userBadges: true,
+              },
             },
           },
-        },
-        orderBy: {
-          createdAt: 'desc',
-        },
-      }),
-      this.prisma.badge.count({ where }),
-    ]);
-
-    return {
-      badges,
-      total,
-      totalPages: Math.ceil(total / limit),
-    };
+          orderBy: {
+            createdAt: 'desc',
+          },
+        });
+      },
+      async () => {
+        return this.prisma.badge.count({ where });
+      },
+      options,
+    );
   }
 
   async findOne(id: number): Promise<Badge> {
@@ -119,22 +120,40 @@ export class BadgesService {
     return { message: 'Badge deleted successfully' };
   }
 
-  async getUserBadges(userId: number): Promise<Badge[]> {
-    const userBadges = await this.prisma.userBadge.findMany({
-      where: { userId },
-      include: {
-        badge: {
-          include: {
-            challenge: true,
-          },
-        },
-      },
-      orderBy: {
-        earnedAt: 'desc',
-      },
-    });
+  async getUserBadges(
+    userId: number,
+    options: PaginationOptions = {},
+  ): Promise<PaginatedResponseDto<any>> {
+    const where = { userId };
 
-    return userBadges.map((ub) => ub.badge);
+    return PaginationUtil.paginate(
+      async (skip: number, take: number) => {
+        return this.prisma.userBadge.findMany({
+          where,
+          skip,
+          take,
+          include: {
+            badge: {
+              include: {
+                challenge: true,
+              },
+            },
+            badgeRank: true,
+            challengeBadgeRank: true,
+            vehicleBadge: true,
+            stateBadge: true,
+            achievementBadge: true,
+          },
+          orderBy: {
+            earnedAt: 'desc',
+          },
+        });
+      },
+      async () => {
+        return this.prisma.userBadge.count({ where });
+      },
+      options,
+    );
   }
 
   async getCategories(): Promise<string[]> {
@@ -147,30 +166,136 @@ export class BadgesService {
     return categories.map((c) => c.category);
   }
 
-  async getLeaderboard(badgeId: number, limit: number = 10): Promise<any[]> {
-    const userBadges = await this.prisma.userBadge.findMany({
-      where: { badgeId },
+  async getLeaderboard(
+    badgeId: number,
+    options: PaginationOptions = {},
+  ): Promise<PaginatedResponseDto<any>> {
+    const where = { badgeId };
+    const limit = options.limit || 10;
+
+    return PaginationUtil.paginate(
+      async (skip: number, take: number) => {
+        const userBadges = await this.prisma.userBadge.findMany({
+          where,
+          skip,
+          take,
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                avatar: true,
+                totalXp: true,
+                level: true,
+              },
+            },
+          },
+          orderBy: {
+            earnedAt: 'asc', // First to earn the badge
+          },
+        });
+
+        return userBadges.map((ub, index) => ({
+          rank: skip + index + 1,
+          user: ub.user,
+          earnedAt: ub.earnedAt,
+        }));
+      },
+      async () => {
+        return this.prisma.userBadge.count({ where });
+      },
+      { ...options, limit },
+    );
+  }
+
+  // New methods for normalized badge system
+  async getBadgeRanks(): Promise<any[]> {
+    return this.prisma.badgeRank.findMany({
+      orderBy: { tier: 'asc' },
+    });
+  }
+
+  async getChallengeBadgeRanks(): Promise<any[]> {
+    return this.prisma.challengeBadgeRank.findMany({
+      orderBy: { tier: 'asc' },
+    });
+  }
+
+  async getVehicleBadges(): Promise<any[]> {
+    return this.prisma.vehicleBadge.findMany({
+      orderBy: { id: 'asc' },
+    });
+  }
+
+  async getStateBadges(): Promise<any[]> {
+    return this.prisma.stateBadge.findMany({
+      orderBy: { id: 'asc' },
+    });
+  }
+
+  async getAchievementBadges(): Promise<any[]> {
+    return this.prisma.achievementBadge.findMany({
+      orderBy: { id: 'asc' },
+    });
+  }
+
+  async getUserBadgeProgress(userId: number): Promise<any> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
       include: {
-        user: {
+        userBadges: {
+          include: {
+            badgeRank: true,
+            challengeBadgeRank: true,
+            vehicleBadge: true,
+            stateBadge: true,
+            achievementBadge: true,
+          },
+        },
+        checkins: {
           select: {
-            id: true,
-            name: true,
-            avatar: true,
-            totalXp: true,
-            level: true,
+            locationId: true,
+            challengeId: true,
+            transportMode: true,
           },
         },
       },
-      orderBy: {
-        earnedAt: 'asc', // First to earn the badge
-      },
-      take: limit,
     });
 
-    return userBadges.map((ub, index) => ({
-      rank: index + 1,
-      user: ub.user,
-      earnedAt: ub.earnedAt,
-    }));
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    // Calculate progress for different badge types
+    const locationCount = new Set(user.checkins.map((c) => c.locationId)).size;
+    const challengeCount = user.checkins.filter(
+      (c) => c.challengeId !== null,
+    ).length;
+
+    const vehicleUsage = user.checkins.reduce(
+      (acc, checkin) => {
+        if (checkin.transportMode) {
+          acc[checkin.transportMode] = (acc[checkin.transportMode] || 0) + 1;
+        }
+        return acc;
+      },
+      {} as Record<string, number>,
+    );
+
+    return {
+      user: {
+        id: user.id,
+        name: user.name,
+        avatar: user.avatar,
+        totalXp: user.totalXp,
+        level: user.level,
+      },
+      progress: {
+        locationsVisited: locationCount,
+        challengesCompleted: challengeCount,
+        vehicleUsage,
+      },
+      badges: user.userBadges,
+    };
   }
 }

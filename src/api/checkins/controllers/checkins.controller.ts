@@ -23,6 +23,7 @@ import { CreateCheckinDto } from '../dto/create-checkin.dto';
 import { UpdateCheckinDto } from '../dto/update-checkin.dto';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
+import { PaginatedResponseDto } from '../../../core/dto/paginated-response.dto';
 import type { User } from '@prisma/client';
 
 @ApiTags('Checkins')
@@ -77,6 +78,7 @@ export class CheckinsController {
   @ApiResponse({
     status: 200,
     description: 'Checkins retrieved successfully',
+    type: PaginatedResponseDto,
   })
   findAll(
     @Query('page') page?: number,
@@ -84,7 +86,7 @@ export class CheckinsController {
     @Query('userId') userId?: number,
     @Query('challengeId') challengeId?: number,
   ) {
-    return this.checkinsService.findAll(page, limit, userId, challengeId);
+    return this.checkinsService.findAll({ page, limit }, userId, challengeId);
   }
 
   @Get('user/:userId')
@@ -184,5 +186,25 @@ export class CheckinsController {
   @ApiResponse({ status: 404, description: 'Checkin not found' })
   remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
     return this.checkinsService.remove(id, user.id);
+  }
+
+  @Post(':id/verify')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiCookieAuth()
+  @ApiOperation({ summary: 'Verify a checkin location' })
+  @ApiResponse({
+    status: 200,
+    description: 'Checkin verified successfully',
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
+  @ApiResponse({ status: 404, description: 'Checkin not found' })
+  verifyCheckin(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { isVerified: boolean },
+    @CurrentUser() user: User,
+  ) {
+    return this.checkinsService.verifyCheckin(id, body.isVerified, user.id);
   }
 }

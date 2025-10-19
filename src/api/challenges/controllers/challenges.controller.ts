@@ -23,6 +23,7 @@ import { CreateChallengeDto } from '../dto/create-challenge.dto';
 import { UpdateChallengeDto } from '../dto/update-challenge.dto';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
+import { PaginatedResponseDto } from '../../../core/dto/paginated-response.dto';
 import type { User } from '@prisma/client';
 
 @ApiTags('Challenges')
@@ -77,6 +78,7 @@ export class ChallengesController {
   @ApiResponse({
     status: 200,
     description: 'Challenges retrieved successfully',
+    type: PaginatedResponseDto,
   })
   findAll(
     @Query('page') page?: number,
@@ -87,8 +89,7 @@ export class ChallengesController {
   ) {
     const subscriptionTier = user?.subscriptionTier || 'free';
     return this.challengesService.findAll(
-      page,
-      limit,
+      { page, limit },
       category,
       isGeolocated,
       subscriptionTier,

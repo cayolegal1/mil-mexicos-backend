@@ -5,6 +5,11 @@ import { ChallengesModule } from './challenges/challenges.module';
 import { CheckinsModule } from './checkins/checkins.module';
 import { BadgesModule } from './badges/badges.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { UploadModule } from './upload/upload.module';
+import { LocationsModule } from './locations/locations.module';
+import { SubscriptionsModule } from './subscriptions/subscriptions.module';
+import { AdminModule } from './admin/admin.module';
+import { MailModule } from './mail/mail.module';
 
 @Module({
   imports: [
@@ -14,6 +19,11 @@ import { NotificationsModule } from './notifications/notifications.module';
     CheckinsModule,
     BadgesModule,
     NotificationsModule,
+    UploadModule,
+    LocationsModule,
+    SubscriptionsModule,
+    AdminModule,
+    MailModule,
   ],
 })
 export class ApiModule {}

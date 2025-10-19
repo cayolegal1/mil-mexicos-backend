@@ -2,6 +2,11 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../core/database/prisma.service';
 import { EmailService } from '../../../core/services/email.service';
 import { Notification, Prisma } from '@prisma/client';
+import { PaginatedResponseDto } from '../../../core/dto/paginated-response.dto';
+import {
+  PaginationUtil,
+  PaginationOptions,
+} from '../../../core/utils/pagination.util';
 
 @Injectable()
 export class NotificationsService {
@@ -35,16 +40,9 @@ export class NotificationsService {
 
   async getUserNotifications(
     userId: number,
-    page: number = 1,
-    limit: number = 10,
+    options: PaginationOptions = {},
     unreadOnly: boolean = false,
-  ): Promise<{
-    notifications: Notification[];
-    total: number;
-    totalPages: number;
-  }> {
-    const skip = (page - 1) * limit;
-
+  ): Promise<PaginatedResponseDto<Notification>> {
     const where: Prisma.NotificationWhereInput = {
       userId,
     };
@@ -53,23 +51,22 @@ export class NotificationsService {
       where.isRead = false;
     }
 
-    const [notifications, total] = await Promise.all([
-      this.prisma.notification.findMany({
-        where,
-        skip,
-        take: limit,
-        orderBy: {
-          createdAt: 'desc',
-        },
-      }),
-      this.prisma.notification.count({ where }),
-    ]);
-
-    return {
-      notifications,
-      total,
-      totalPages: Math.ceil(total / limit),
-    };
+    return PaginationUtil.paginate(
+      async (skip: number, take: number) => {
+        return this.prisma.notification.findMany({
+          where,
+          skip,
+          take,
+          orderBy: {
+            createdAt: 'desc',
+          },
+        });
+      },
+      async () => {
+        return this.prisma.notification.count({ where });
+      },
+      options,
+    );
   }
 
   async markAsRead(
