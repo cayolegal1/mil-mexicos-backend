@@ -20,7 +20,9 @@ import {
 } from '@nestjs/swagger';
 import { CheckinsService } from '../services/checkins.service';
 import { CreateCheckinDto } from '../dto/create-checkin.dto';
+import { CreateCheckinWithImageDto } from '../dto/create-checkin-with-image.dto';
 import { UpdateCheckinDto } from '../dto/update-checkin.dto';
+import { ValidateLocationDto } from '../dto/validate-location.dto';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { PaginatedResponseDto } from '../../../core/dto/paginated-response.dto';
@@ -47,6 +49,53 @@ export class CheckinsController {
     @CurrentUser() user: User,
   ) {
     return this.checkinsService.create(createCheckinDto, user.id);
+  }
+
+  @Post('with-image')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiCookieAuth()
+  @ApiOperation({ summary: 'Create a new checkin with image auto-approval' })
+  @ApiResponse({
+    status: 201,
+    description: 'Checkin created successfully with auto-approval',
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 400, description: 'Bad request' })
+  createWithImage(
+    @Body() createCheckinDto: CreateCheckinWithImageDto,
+    @CurrentUser() user: User,
+  ) {
+    return this.checkinsService.createWithImage(createCheckinDto, user.id);
+  }
+
+  @Post('validate-location')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiCookieAuth()
+  @ApiOperation({ summary: 'Validate user location for a challenge' })
+  @ApiResponse({
+    status: 200,
+    description: 'Location validation result',
+    schema: {
+      type: 'object',
+      properties: {
+        isValid: { type: 'boolean' },
+        distance: { type: 'number', description: 'Distance in meters' },
+        requiredRadius: { type: 'number', description: 'Required radius in meters' },
+        challengeName: { type: 'string' },
+        locationName: { type: 'string' },
+      },
+    },
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 404, description: 'Challenge not found' })
+  validateLocation(@Body() validateLocationDto: ValidateLocationDto) {
+    return this.checkinsService.validateLocation(
+      validateLocationDto.challengeId,
+      validateLocationDto.latitude,
+      validateLocationDto.longitude,
+    );
   }
 
   @Get()

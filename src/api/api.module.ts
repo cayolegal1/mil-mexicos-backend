@@ -10,6 +10,7 @@ import { LocationsModule } from './locations/locations.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { AdminModule } from './admin/admin.module';
 import { MailModule } from './mail/mail.module';
+import { SocialModule } from './social/social.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { MailModule } from './mail/mail.module';
     SubscriptionsModule,
     AdminModule,
     MailModule,
+    SocialModule,
   ],
 })
 export class ApiModule {}

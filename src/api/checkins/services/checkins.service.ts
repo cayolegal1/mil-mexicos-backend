@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../../core/database/prisma.service';
 import { CreateCheckinDto } from '../dto/create-checkin.dto';
+import { CreateCheckinWithImageDto } from '../dto/create-checkin-with-image.dto';
 import { UpdateCheckinDto } from '../dto/update-checkin.dto';
 import { Checkin, Prisma } from '@prisma/client';
 import { NotificationsService } from '../../notifications/services/notifications.service';
@@ -124,6 +125,134 @@ export class CheckinsService {
         userId,
         challenge.title,
         challenge.xpReward,
+      );
+    }
+
+    return checkin;
+  }
+
+  async createWithImage(
+    createCheckinDto: CreateCheckinWithImageDto,
+    userId: number,
+  ): Promise<Checkin> {
+    const {
+      challengeId,
+      latitude,
+      longitude,
+      transportMode,
+      notes,
+      image,
+      isAutoApproved,
+      approvalConfidence,
+    } = createCheckinDto;
+
+    // Get challenge details
+    const challenge = await this.prisma.challenge.findUnique({
+      where: { id: challengeId },
+      include: { location: true },
+    });
+
+    if (!challenge) {
+      throw new NotFoundException('Challenge not found');
+    }
+
+    if (!challenge.isActive) {
+      throw new BadRequestException('Challenge is not active');
+    }
+
+    // Check if user already completed this challenge
+    const existingCheckin = await this.prisma.checkin.findFirst({
+      where: {
+        userId,
+        challengeId,
+      },
+    });
+
+    if (existingCheckin) {
+      throw new BadRequestException(
+        'You have already completed this challenge',
+      );
+    }
+
+    // Validate geolocation if required
+    let isGeoVerified = false;
+    if (challenge.isGeolocated && challenge.location) {
+      if (!latitude || !longitude) {
+        throw new BadRequestException(
+          'Latitude and longitude are required for geolocated challenges',
+        );
+      }
+
+      // Calculate distance between user location and challenge location
+      const distance = this.calculateDistance(
+        Number(challenge.location.latitude),
+        Number(challenge.location.longitude),
+        latitude,
+        longitude,
+      );
+
+      const validationRadius = challenge.validationRadius || 100; // Default 100 meters
+      isGeoVerified = distance <= validationRadius;
+    } else {
+      // Non-geolocated challenges are geo-verified by default
+      isGeoVerified = true;
+    }
+
+    // Final verification: both geo-verified AND (image auto-approved OR no image required)
+    const isVerified =
+      isGeoVerified &&
+      (isAutoApproved === true || !image || approvalConfidence! >= 70);
+
+    // Create checkin
+    const checkin = await this.prisma.checkin.create({
+      data: {
+        userId,
+        challengeId,
+        locationId: challenge.locationId,
+        latitude,
+        longitude,
+        transportMode,
+        notes,
+        image,
+        xpEarned: challenge.xpReward,
+        isVerified,
+        verifiedAt: isVerified ? new Date() : null,
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            avatar: true,
+          },
+        },
+        challenge: true,
+        location: true,
+      },
+    });
+
+    // Update user stats if verified
+    if (isVerified) {
+      await this.updateUserStats(userId, challenge.xpReward, transportMode);
+      await this.updateChallengeStats(challengeId);
+
+      // Check and assign badges automatically
+      await this.badgeTriggersService.checkAndAssignBadges(userId);
+
+      // Send notification
+      await this.notificationsService.notifyChallengeCompleted(
+        userId,
+        challenge.title,
+        challenge.xpReward,
+      );
+    } else if (!isVerified && image && approvalConfidence! < 70) {
+      // Send notification that checkin needs manual approval
+      await this.notificationsService.createNotification(
+        userId,
+        'checkin_pending',
+        'Check-in Pending Approval',
+        `Your check-in for "${challenge.title}" is pending manual approval.`,
+        { checkinId: checkin.id, challengeId },
       );
     }
 
@@ -284,6 +413,58 @@ export class CheckinsService {
     limit: number = 10,
   ) {
     return this.findAll({ page, limit }, undefined, challengeId);
+  }
+
+  async validateLocation(
+    challengeId: number,
+    latitude: number,
+    longitude: number,
+  ): Promise<{
+    isValid: boolean;
+    distance: number;
+    requiredRadius: number;
+    challengeName: string;
+    locationName?: string;
+  }> {
+    // Get challenge details
+    const challenge = await this.prisma.challenge.findUnique({
+      where: { id: challengeId },
+      include: { location: true },
+    });
+
+    if (!challenge) {
+      throw new NotFoundException('Challenge not found');
+    }
+
+    // If challenge doesn't require geolocation, always valid
+    if (!challenge.isGeolocated || !challenge.location) {
+      return {
+        isValid: true,
+        distance: 0,
+        requiredRadius: 0,
+        challengeName: challenge.title,
+        locationName: challenge.location?.name,
+      };
+    }
+
+    // Calculate distance between user location and challenge location
+    const distance = this.calculateDistance(
+      Number(challenge.location.latitude),
+      Number(challenge.location.longitude),
+      latitude,
+      longitude,
+    );
+
+    const validationRadius = challenge.validationRadius || 100; // Default 100 meters
+    const isValid = distance <= validationRadius;
+
+    return {
+      isValid,
+      distance: Math.round(distance), // Round to nearest meter
+      requiredRadius: validationRadius,
+      challengeName: challenge.title,
+      locationName: challenge.location.name,
+    };
   }
 
   private calculateDistance(
